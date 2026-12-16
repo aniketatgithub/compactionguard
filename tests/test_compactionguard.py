@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
+from compactionguard import __version__
 from compactionguard.audit import audit_transcript, classify
 from compactionguard.cli import main as cli_main
 from compactionguard.extract import Constraint, extract_constraints, extract_from_text
@@ -207,6 +208,13 @@ class TestStoreAndHooks(unittest.TestCase):
 
 
 class TestCli(unittest.TestCase):
+    def test_version_prints_the_package_version_and_exits_successfully(self):
+        out = io.StringIO()
+        with redirect_stdout(out), self.assertRaises(SystemExit) as exit_context:
+            cli_main(["--version"])
+        self.assertEqual(exit_context.exception.code, 0)
+        self.assertEqual(out.getvalue(), f"compactionguard {__version__}\n")
+
     def test_audit_exit_code_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "s.jsonl")
