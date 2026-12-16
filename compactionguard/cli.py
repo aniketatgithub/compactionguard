@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import fnmatch
 import os
 import sys
 
@@ -31,13 +32,15 @@ from .transcript import load_transcript
 _BATCH_EXTS = {".jsonl", ".json", ".db", ".txt"}
 
 
-def _expand_paths(paths: list[str]) -> tuple[list[str], list[tuple[str, str]]]:
+def _expand_paths(paths: list[str], patterns: list[str]) -> tuple[
+        list[str], list[tuple[str, str]], list[str]]:
     """Expand directories (recursive, sorted) to transcript files.
 
-    Returns (files, errors); a missing/unreadable path or an empty
+    Returns (files, errors, excluded); a missing/unreadable path or an empty
     directory is an error entry, never silently skipped.
     """
     files: list[str] = []
+    excluded: list[str] = []
     errors: list[tuple[str, str]] = []
     for path in paths:
         if os.path.isdir(path):
@@ -48,7 +51,11 @@ def _expand_paths(paths: list[str]) -> tuple[list[str], list[tuple[str, str]]]:
                     if os.path.splitext(name)[1].lower() in _BATCH_EXTS:
                         found.append(os.path.join(root, name))
             if found:
-                files.extend(found)
+                for candidate in found:
+                    if any(fnmatch.fnmatch(candidate, pattern) for pattern in patterns):
+                        excluded.append(candidate)
+                    else:
+                        files.append(candidate)
             else:
                 errors.append((path, "no transcripts "
                                       "(.jsonl/.json/.db/.txt) found"))
@@ -56,7 +63,7 @@ def _expand_paths(paths: list[str]) -> tuple[list[str], list[tuple[str, str]]]:
             files.append(path)
         else:
             errors.append((path, "no such file or directory"))
-    return files, errors
+    return files, errors, excluded
 
 
 def _audit_batch(args, store) -> int:
@@ -66,11 +73,13 @@ def _audit_batch(args, store) -> int:
     files still reported); else 2 if any file is below --min-retention;
     else 0. Input error dominates the retention gate.
     """
-    files, errors = _expand_paths(args.transcript)
+    files, errors, excluded = _expand_paths(args.transcript, args.exclude)
     entries: list[dict] = []
-    totals = {"files": len(files) + len(errors), "audited": 0,
+    totals = {"files": len(files) + len(errors) + len(excluded), "audited": 0,
               "errors": len(errors), "compactions": 0, "total": 0,
               "retained": 0, "mutated": 0, "dropped": 0}
+    if args.exclude:
+        totals["excluded"] = len(excluded)
     below: list[str] = []
     for path, message in errors:
         print(f"error: cannot audit {path}: {message}", file=sys.stderr)
@@ -104,6 +113,7 @@ def _audit_batch(args, store) -> int:
     if args.json:
         print(json.dumps({
             "files": entries,
+            **({"excluded": excluded} if args.exclude else {}),
             "totals": totals,
             "retention": round(retention, 4),
             "min_retention": args.min_retention,
@@ -111,6 +121,10 @@ def _audit_batch(args, store) -> int:
                        else not below and totals["errors"] == 0),
         }, indent=2))
     else:
+        if args.exclude:
+            print(f"files excluded: {len(excluded)}")
+            for path in excluded:
+                print(f"excluded: {path}")
         for entry in entries:
             print(f"\n== {entry['path']}")
             if "error" in entry:
@@ -149,6 +163,8 @@ def main(argv: list[str] | None = None) -> int:
     p_audit.add_argument("transcript", nargs="+",
                          help="transcript file(s), or directorie(s) scanned "
                               "recursively for .jsonl/.json/.db/.txt transcripts")
+    p_audit.add_argument("--exclude", action="append", default=[], metavar="GLOB",
+                         help="skip discovered paths matching this glob (repeatable)")
     p_audit.add_argument("--min-retention", type=float, default=None,
                          help="exit 2 if retention is below this fraction")
     p_audit.add_argument("--session", default=None,

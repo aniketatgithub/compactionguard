@@ -56,6 +56,28 @@ class TestBatchAudit(unittest.TestCase):
                            "audit", *argv])
         return rc, out.getvalue(), err.getvalue()
 
+    def test_exclude_only_discovered_paths(self):
+        options = ("--json", "--min-retention", "1", "--exclude", "*.txt",
+                   "--exclude", "*lossy.jsonl")
+        rc, out, _ = self.run_cli(self.dir, *options)
+        self.assertEqual(rc, 0)
+        report = json.loads(out)
+        self.assertEqual(report["excluded"], [self.lossy])
+        self.assertEqual(report["totals"]["excluded"], 1)
+        self.assertEqual(report["totals"]["files"], 2)
+        self.assertEqual(report["totals"]["audited"], 1)
+        self.assertTrue(report["passed"])
+        rc, out, _ = self.run_cli(self.dir, self.lossy, *options)
+        self.assertEqual(rc, 2)
+        self.assertIn(self.lossy, [item["path"] for item in json.loads(out)["files"]])
+
+    def test_exclude_all_is_reported(self):
+        rc, out, _ = self.run_cli(self.dir, "--exclude", "*.jsonl", "--json")
+        self.assertEqual(rc, 0)
+        report = json.loads(out)
+        self.assertEqual(report["excluded"], [self.clean, self.lossy])
+        self.assertEqual(report["totals"]["audited"], 0)
+
     def test_directory_aggregate_json(self):
         rc, out, _ = self.run_cli(self.dir, "--json")
         self.assertEqual(rc, 0)

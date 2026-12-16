@@ -124,6 +124,14 @@ loop today.
   twice), drops host-injected user-role context blocks, and does not
   re-read `replacement_history`, which repeats the summary.
 
+Use repeatable patterns to keep old experiments out of a directory audit:
+
+    compactionguard audit archive --exclude '*/old/*' --exclude '*.db' --json
+
+Patterns match the discovered path as given (Python fnmatch). Explicit files always
+run. The JSON report lists skipped paths in `excluded` and counts them in
+`totals.excluded` and `totals.files`. They do not contribute to retention.
+
 ## Development
 
 ```bash
