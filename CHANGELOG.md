@@ -3,7 +3,7 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
-## [Unreleased]
+## [0.16.6] - 2026-12-22
 
 ### Fixed
 - `preserve --session <id>` now exits 1 with the same error as
